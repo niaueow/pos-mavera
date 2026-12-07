@@ -10,6 +10,7 @@ import { CartPage } from './pages/CartPage';
 import { StaffLoginPage } from './pages/StaffLoginPage';
 import { StaffDashboardPage } from './pages/StaffDashboardPage';
 import { TrackingPage } from './pages/TrackingPage';
+import OwnerReportPage from './pages/OwnerReportPage';
 
 export const App: React.FC = () => {
   return (
@@ -17,10 +18,13 @@ export const App: React.FC = () => {
       <AuthProvider>
         <CartProvider>
           <Routes>
-            {/* ── Staff routes: standalone layout, no Navbar ── */}
+            {/* ── Staff & Owner routes: standalone layout, no Navbar ── */}
             <Route path="/staff/login" element={<StaffLoginPage />} />
             <Route element={<ProtectedRoute />}>
               <Route path="/staff/orders" element={<StaffDashboardPage />} />
+            </Route>
+            <Route element={<ProtectedRoute roles={['OWNER']} />}>
+              <Route path="/owner/reports" element={<OwnerReportPage />} />
             </Route>
 
             {/* ── Menu + Cart: shared Navbar + cart UX ── */}
