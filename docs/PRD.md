@@ -495,8 +495,10 @@ internal database details.
 
 ## 8.1 Public menu
 
-`GET /menus` - Returns available, non-deleted menu items. - Optional
-query parameters: `search`, `category`. - Return public fields only.
+`GET /menus` - Returns non-deleted menu items; unavailable items are
+included with `is_available: false` and shown as "Habis" (not
+orderable). - Optional query parameters: `search`, `category`. - Return
+public fields only.
 
 ## 8.2 Orders
 
@@ -541,9 +543,10 @@ page; it is not a full Admin dashboard.
 Authentication: - `POST /auth/login` - `GET /auth/me` -
 `POST /auth/logout` if required by the chosen session/token design.
 
-Menu management: - `GET /admin/menus` - `POST /admin/menus` -
-`PUT /admin/menus/:id` - `PATCH /admin/menus/:id/availability` -
-`DELETE /admin/menus/:id`
+Menu management (ADMIN, OWNER; implemented, see `docs/API.md` §10.1):
+- `GET /admin/menus` - `POST /admin/menus` - `PATCH /admin/menus/:id`
+(partial update, including the availability toggle) -
+`DELETE /admin/menus/:id` (soft delete)
 
 Order management: - `GET /admin/orders` - `GET /admin/orders/:id` -
 `PATCH /admin/orders/:id/status` - `GET /admin/orders/history`
@@ -570,11 +573,14 @@ Use mobile-first responsive design.
 
 ## Phase 2
 
--   `/admin/login`
--   `/admin/orders`
--   `/admin/menus`
--   `/admin/history`
--   `/owner/reports`
+Implemented routes (shared `StaffLayout`; nav config in
+`client/src/config/staffNav.ts`):
+
+-   `/staff/login` --- internal login (all roles).
+-   `/staff/orders` --- active orders (STAFF, ADMIN, OWNER).
+-   `/admin/menus` --- menu management (ADMIN, OWNER).
+-   `/staff/history` --- order history (STAFF, ADMIN, OWNER).
+-   `/owner/reports` --- reports (OWNER).
 
 The Phase 1 operator mechanism is restricted and minimal; it does not
 replace the full Phase 2 dashboard.

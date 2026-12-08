@@ -50,7 +50,9 @@ describe('Public Menu API (GET /api/v1/menus)', () => {
     await prisma.$disconnect();
   });
 
-  it('GET /api/v1/menus should return 200 and list only active, non-deleted menus', async () => {
+  // Changed in feat/menu-management: unavailable menus are now listed (shown as "Habis"
+  // in the customer catalog, SRS US-01). Soft-deleted menus remain hidden.
+  it('GET /api/v1/menus should return 200 and list non-deleted menus, including unavailable ones', async () => {
     const res = await request(app).get('/api/v1/menus');
 
     expect(res.status).toBe(200);
@@ -72,14 +74,17 @@ describe('Public Menu API (GET /api/v1/menus)', () => {
     expect(firstItem).toHaveProperty('description');
     expect(firstItem).toHaveProperty('image_url');
     expect(firstItem).toHaveProperty('is_available');
-    expect(firstItem.is_available).toBe(true);
+    expect(typeof firstItem.is_available).toBe('boolean');
     expect(firstItem).toHaveProperty('has_spice_level');
     expect(typeof firstItem.has_spice_level).toBe('boolean');
 
-    // Neither unavailable nor soft-deleted items should appear in the public list
+    // Unavailable items appear with is_available: false; soft-deleted items never appear
     const ids = res.body.data.map((item: { id: number }) => item.id);
-    expect(ids).not.toContain(unavailableMenuId);
+    expect(ids).toContain(unavailableMenuId);
     expect(ids).not.toContain(softDeletedMenuId);
+    const unavailable = res.body.data.find((item: { id: number }) => item.id === unavailableMenuId);
+    expect(unavailable.is_available).toBe(false);
+    expect(unavailable.available).toBe(false);
 
     // No internal fields like is_deleted or createdAt/updatedAt should leak
     expect(firstItem.is_deleted).toBeUndefined();
@@ -163,9 +168,13 @@ describe('Public Menu API (GET /api/v1/menus)', () => {
   });
 
   it('GET /api/v1/menus/:id should return details for an existing available menu', async () => {
-    // Pick an existing item
-    const all = await request(app).get('/api/v1/menus?limit=1');
-    const existingId = all.body.data[0].id;
+    // Pick an existing available, seeded item. Unavailable items are now listed too, and
+    // temporary "Test ..." fixtures from test files running in parallel may vanish mid-test.
+    const all = await request(app).get('/api/v1/menus');
+    const existingId = all.body.data.find(
+      (item: { is_available: boolean; name: string }) =>
+        item.is_available && !item.name.startsWith('Test ')
+    ).id;
 
     const res = await request(app).get(`/api/v1/menus/${existingId}`);
     expect(res.status).toBe(200);
@@ -175,12 +184,15 @@ describe('Public Menu API (GET /api/v1/menus)', () => {
     expect(res.body.data.available).toBe(true);
   });
 
-  it('GET /api/v1/menus/:id for unavailable or soft-deleted menu should return 404 NOT_FOUND', async () => {
+  it('GET /api/v1/menus/:id for an unavailable menu should return 200 with is_available: false', async () => {
     const resUnavailable = await request(app).get(`/api/v1/menus/${unavailableMenuId}`);
-    expect(resUnavailable.status).toBe(404);
-    expect(resUnavailable.body.success).toBe(false);
-    expect(resUnavailable.body.error.code).toBe('NOT_FOUND');
+    expect(resUnavailable.status).toBe(200);
+    expect(resUnavailable.body.success).toBe(true);
+    expect(resUnavailable.body.data.id).toBe(unavailableMenuId);
+    expect(resUnavailable.body.data.is_available).toBe(false);
+  });
 
+  it('GET /api/v1/menus/:id for a soft-deleted menu should return 404 NOT_FOUND', async () => {
     const resSoftDeleted = await request(app).get(`/api/v1/menus/${softDeletedMenuId}`);
     expect(resSoftDeleted.status).toBe(404);
     expect(resSoftDeleted.body.success).toBe(false);

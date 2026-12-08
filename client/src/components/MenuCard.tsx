@@ -85,7 +85,7 @@ export const MenuCard: React.FC<MenuCardProps> = ({ item, onSelect }) => {
               ? 'bg-brand hover:bg-brand-hover text-ink shadow-sm'
               : 'bg-surface-muted text-ink-light border border-border cursor-not-allowed'
           }`}
-          aria-label={`Tambah ${item.name} ke keranjang`}
+          aria-label={isAvailable ? `Tambah ${item.name} ke keranjang` : `${item.name} habis`}
         >
           <Plus className="w-4 h-4" />
           <span>{isAvailable ? 'Tambah' : 'Habis'}</span>
