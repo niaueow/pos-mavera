@@ -129,6 +129,10 @@ Semantic colors are proposed design tokens, not confirmed official
 Mavera brand colors. Check contrast in the implementation and adjust
 when necessary.
 
+Tailwind also defines `brand-strong` (`#8F6B00`, about 4.9:1 on white,
+WCAG AA). Use it for small yellow text on white, such as the modal
+eyebrow label ("MENU BARU"). `#E8BA00` is too light for text on white.
+
 ### 3.2 Typography
 
   -------------------------------------------------------------------------
@@ -453,6 +457,29 @@ delivery management, automated messaging, or other features outside the
 agreed scope.
 
 ### 7.4 Dashboard layout
+
+**Implemented shell (F1).** All internal pages render inside
+`client/src/layouts/StaffLayout.tsx`:
+
+-   Sidebar items, header titles, and visible roles come from one config,
+    `client/src/config/staffNav.ts`. Hiding an item is UX only; routes
+    use `<ProtectedRoute roles>`, and the backend enforces the roles.
+-   Active item: `#FFF6D6` background, bold text, and a 4px brand
+    indicator on the left edge.
+-   The "Pesanan" badge shows the active-order count on every internal
+    page (refreshed every 30s, hidden silently on failure).
+-   Below `md`, a hamburger button opens a drawer with the same sidebar
+    component (overlay, Esc/overlay click to close, focus moved in and
+    returned, body scroll locked, closes on navigation).
+
+**Kelola Menu (`/admin/menus`).** Table on desktop, stacked cards below
+`md`. Stock is an optimistic switch (reverted with an error toast on
+failure). Add/edit uses one modal with fields Nama, Harga, Kategori,
+Foto URL (https only, live thumbnail preview), Deskripsi, Status
+ketersediaan, and Level pedas. A dirty form asks "Buang perubahan?"
+before closing (4.5). Delete uses a confirmation dialog and a soft
+delete. Sold-out menus remain visible in the customer catalog as
+"Habis" and cannot be ordered.
 
 -   Use clear navigation with active-page indication.
 -   Keep frequent operational tasks easy to reach.

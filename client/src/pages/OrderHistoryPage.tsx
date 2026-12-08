@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
-  BarChart3,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -11,13 +9,10 @@ import {
   FileText,
   History,
   Loader,
-  LogOut,
   Phone,
-  Receipt,
   RefreshCw,
   RotateCcw,
   Search,
-  SlidersHorizontal,
   User as UserIcon,
   X,
 } from 'lucide-react';
@@ -25,7 +20,6 @@ import { useAuth } from '../hooks/useAuth';
 import {
   ActiveOrder,
   formatTableLabel,
-  getActiveOrders,
   getOrderById,
   getOrderHistory,
   getOrderStatusMeta,
@@ -37,7 +31,6 @@ import { formatIDR } from '../utils/currency';
 import { DateRangePicker } from '../components/DateRangePicker';
 import {
   detectActivePreset,
-  formatIndonesianClockWib,
   formatIndonesianPeriodLabel,
   formatWibDateTimeFull,
   formatWibOrderTime,
@@ -94,7 +87,7 @@ function buildPaginationItems(currentPage: number, totalPages: number): (number 
 }
 
 export const OrderHistoryPage: React.FC = () => {
-  const { user, token, logout } = useAuth();
+  const { token, logout } = useAuth();
   const navigate = useNavigate();
 
   const initialRange = useMemo(() => getHistoryPresetRange('today'), []);
@@ -117,13 +110,11 @@ export const OrderHistoryPage: React.FC = () => {
   });
   const [totalItems, setTotalItems] = useState<number>(0);
   const [totalPages, setTotalPages] = useState<number>(0);
-  const [activeOrderCount, setActiveOrderCount] = useState<number>(0);
 
   // UI states
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [currentTime, setCurrentTime] = useState<Date>(() => new Date());
 
   // Detail modal state (GET /api/v1/staff/orders/:id)
   const [selectedOrder, setSelectedOrder] = useState<ActiveOrder | null>(null);
@@ -138,12 +129,6 @@ export const OrderHistoryPage: React.FC = () => {
   const hasSecondaryFilters =
     orderStatus !== 'ALL' || paymentStatus !== 'ALL' || orderType !== 'ALL' || debouncedSearch !== '';
 
-  // Live WIB clock (updates every 30s)
-  useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 30000);
-    return () => clearInterval(timer);
-  }, []);
-
   // Debounce search query (300ms) and reset to page 1
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -152,26 +137,6 @@ export const OrderHistoryPage: React.FC = () => {
     }, 300);
     return () => clearTimeout(timer);
   }, [searchInput]);
-
-  // Fetch active order count for sidebar badge
-  useEffect(() => {
-    if (!token) return;
-    let isMounted = true;
-    const loadActiveBadge = async () => {
-      try {
-        const res = await getActiveOrders(token);
-        if (isMounted) setActiveOrderCount(res.data.length);
-      } catch {
-        // Non-critical sidebar badge
-      }
-    };
-    loadActiveBadge();
-    const interval = setInterval(loadActiveBadge, 30000);
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
-  }, [token]);
 
   const loadHistory = useCallback(
     async (silent = false) => {
@@ -254,571 +219,377 @@ export const OrderHistoryPage: React.FC = () => {
     }
   };
 
-  const handleLogout = () => {
-    logout();
-    navigate('/staff/login', { replace: true });
-  };
-
-  // Role-based sidebar display (Admin & Owner, plus Staff)
-  const canManageMenu = user?.role === 'ADMIN' || user?.role === 'OWNER';
-  const canViewReports = user?.role === 'OWNER';
-  const roleBadgeLabel =
-    user?.role === 'OWNER' ? 'OWNER' : user?.role === 'ADMIN' ? 'ADMIN' : 'STAFF';
-  const roleDisplay =
-    user?.role === 'OWNER' ? 'Owner' : user?.role === 'ADMIN' ? 'Admin' : 'Kasir / Dapur';
-
-  const userInitials = user?.name
-    ? user.name
-        .split(' ')
-        .map((part) => part[0])
-        .join('')
-        .substring(0, 2)
-        .toUpperCase()
-    : 'MV';
-
   const startItemIndex = totalItems === 0 ? 0 : (page - 1) * PAGE_LIMIT + 1;
   const endItemIndex = Math.min(page * PAGE_LIMIT, totalItems);
   const paginationItems = buildPaginationItems(page, totalPages);
 
   return (
-    <div className="min-h-screen bg-[#FAF9F5] flex font-sans text-ink">
-      {/* ── Left Sidebar (matches UI mockup, role-aware for Admin & Owner) ── */}
-      <aside className="hidden md:flex md:w-60 lg:w-64 bg-surface border-r border-border flex-col justify-between shrink-0 select-none">
-        <div className="p-4 space-y-6">
-          {/* Brand Header */}
-          <div className="flex items-center gap-3 px-2 pt-1">
-            <div className="w-10 h-10 rounded-xl bg-brand flex items-center justify-center text-ink font-extrabold text-sm shadow-subtle">
-              MG
-            </div>
-            <div className="leading-tight">
-              <span className="block text-base font-extrabold text-ink">Mavera</span>
-              <span className="block text-[10px] font-bold text-ink-muted uppercase tracking-wider">
-                {roleBadgeLabel}
-              </span>
-            </div>
+    <>
+    <main className="flex-1 p-4 sm:p-6 space-y-4 max-w-[1400px] w-full mx-auto">
+      {/* ── Filter Row 1: Date Range Picker, Quick Presets, Search Input ── */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <DateRangePicker
+            from={fromDate}
+            to={toDate}
+            onApply={handleApplyDateRange}
+          />
+
+          {/* Quick Preset Segmented Pills (Hari Ini | 7 Hari | Bulan Ini) */}
+          <div
+            className="inline-flex items-center bg-[#EFEDE8] p-1 rounded-2xl border border-border/60"
+            role="group"
+            aria-label="Preset rentang waktu"
+          >
+            {PRESET_TABS.map((preset) => {
+              const isActive = activePreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleSelectPreset(preset.id)}
+                  className={`px-3.5 py-2 rounded-xl text-xs transition-smooth whitespace-nowrap ${
+                    isActive
+                      ? 'bg-brand text-ink font-extrabold shadow-subtle'
+                      : 'text-ink-muted font-semibold hover:text-ink'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
           </div>
-
-          {/* Navigation Menu */}
-          <nav className="space-y-1" aria-label="Menu navigasi utama">
-            <button
-              type="button"
-              onClick={() => navigate('/staff/orders')}
-              className="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-ink-muted hover:text-ink hover:bg-surface-muted font-medium text-sm transition-smooth"
-            >
-              <span className="flex items-center gap-3">
-                <Receipt className="w-4 h-4" />
-                <span>Pesanan</span>
-              </span>
-              {activeOrderCount > 0 && (
-                <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-brand text-ink text-xs font-extrabold flex items-center justify-center">
-                  {activeOrderCount}
-                </span>
-              )}
-            </button>
-
-            {canManageMenu && (
-              <div
-                className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-ink-muted text-sm font-medium opacity-70 cursor-default"
-                title="Kelola Menu (Phase 2)"
-              >
-                <SlidersHorizontal className="w-4 h-4" />
-                <span>Kelola Menu</span>
-              </div>
-            )}
-
-            {/* Active Riwayat Item with left yellow accent bar */}
-            <div className="relative">
-              <span
-                className="absolute -left-4 top-2 bottom-2 w-1 rounded-r-full bg-brand"
-                aria-hidden="true"
-              />
-              <button
-                type="button"
-                aria-current="page"
-                onClick={() => loadHistory()}
-                className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-[#FFF6D6] text-ink font-bold text-sm transition-smooth"
-              >
-                <History className="w-4 h-4 text-ink" />
-                <span>Riwayat</span>
-              </button>
-            </div>
-
-            {canViewReports && (
-              <button
-                type="button"
-                onClick={() => navigate('/owner/reports')}
-                className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-ink-muted hover:text-ink hover:bg-surface-muted font-medium text-sm transition-smooth"
-              >
-                <BarChart3 className="w-4 h-4" />
-                <span>Laporan</span>
-              </button>
-            )}
-          </nav>
         </div>
 
-        {/* Bottom User Profile & Logout */}
-        <div className="p-4 border-t border-border space-y-2">
-          <div className="flex items-center justify-between p-2.5 rounded-2xl bg-surface-muted border border-border/60">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-brand text-ink font-extrabold text-xs flex items-center justify-center shrink-0">
-                {userInitials}
-              </div>
-              <div className="min-w-0 leading-tight">
-                <p className="text-xs font-bold text-ink truncate">
-                  {user?.name || 'Staf Mavera'}
-                </p>
-                <p className="text-[11px] text-ink-muted truncate">{roleDisplay}</p>
-              </div>
-            </div>
-            <ChevronDown className="w-3.5 h-3.5 text-ink-muted shrink-0" />
-          </div>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-ink-muted hover:text-danger hover:bg-danger-surface/50 transition-smooth"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Keluar</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* ── Main Content Area ─────────────────────────────────────────── */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Header */}
-        <header className="sticky top-0 z-20 bg-surface border-b border-border px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="md:hidden w-8 h-8 rounded-lg bg-brand flex items-center justify-center text-ink font-extrabold text-xs">
-              MG
-            </div>
-            <h1 className="text-lg sm:text-xl font-bold text-ink">Riwayat Transaksi</h1>
-          </div>
-
-          <div className="flex items-center gap-3 sm:gap-4">
-            <span className="hidden sm:inline-block text-xs text-ink-muted font-medium">
-              {formatIndonesianClockWib(currentTime)}
-            </span>
-
-            {/* Live Badge */}
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E3F7EC] text-[#007A4C] text-xs font-bold">
-              <span className="w-2 h-2 rounded-full bg-[#007A4C] animate-pulse" />
-              Live
-            </span>
-
-            {/* Mobile Logout Button */}
+        {/* Search Input */}
+        <div className="relative w-full lg:w-72">
+          <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Cari kode, nama, atau HP..."
+            aria-label="Cari kode pesanan, nama pemesan, atau nomor HP"
+            className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-surface border border-border text-xs font-medium text-ink placeholder:text-ink-light shadow-subtle focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand transition-smooth"
+          />
+          {searchInput && (
             <button
               type="button"
-              onClick={handleLogout}
-              className="md:hidden p-2 rounded-lg text-ink-muted hover:text-danger transition-colors"
-              aria-label="Keluar"
+              onClick={() => setSearchInput('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink transition-colors"
+              aria-label="Hapus pencarian"
             >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
-        </header>
-
-        {/* Mobile Quick Navigation Bar */}
-        <div className="md:hidden bg-surface border-b border-border px-4 py-2 flex items-center gap-2 overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => navigate('/staff/orders')}
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold text-ink-muted bg-surface-muted whitespace-nowrap flex items-center gap-1.5"
-          >
-            <Receipt className="w-3.5 h-3.5" />
-            <span>Pesanan</span>
-            {activeOrderCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-brand text-ink text-[10px] font-extrabold">
-                {activeOrderCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            aria-current="page"
-            className="px-3 py-1.5 rounded-xl text-xs font-bold text-ink bg-[#FFF6D6] whitespace-nowrap flex items-center gap-1.5"
-          >
-            <History className="w-3.5 h-3.5" />
-            <span>Riwayat</span>
-          </button>
-          {canViewReports && (
-            <button
-              type="button"
-              onClick={() => navigate('/owner/reports')}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold text-ink-muted bg-surface-muted whitespace-nowrap flex items-center gap-1.5"
-            >
-              <BarChart3 className="w-3.5 h-3.5" />
-              <span>Laporan</span>
+              <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
+      </div>
 
-        <main className="flex-1 p-4 sm:p-6 space-y-4 max-w-[1400px] w-full mx-auto">
-          {/* ── Filter Row 1: Date Range Picker, Quick Presets, Search Input ── */}
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <DateRangePicker
-                from={fromDate}
-                to={toDate}
-                onApply={handleApplyDateRange}
-              />
+      {/* ── Filter Row 2: Order Status, Payment Status, Order Type ── */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <select
+          aria-label="Filter status pesanan"
+          value={orderStatus}
+          onChange={(e) => {
+            setOrderStatus(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-semibold text-ink shadow-subtle focus:outline-none focus:ring-2 focus:ring-brand cursor-pointer"
+        >
+          {ORDER_STATUS_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
 
-              {/* Quick Preset Segmented Pills (Hari Ini | 7 Hari | Bulan Ini) */}
-              <div
-                className="inline-flex items-center bg-[#EFEDE8] p-1 rounded-2xl border border-border/60"
-                role="group"
-                aria-label="Preset rentang waktu"
-              >
-                {PRESET_TABS.map((preset) => {
-                  const isActive = activePreset === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => handleSelectPreset(preset.id)}
-                      className={`px-3.5 py-2 rounded-xl text-xs transition-smooth whitespace-nowrap ${
-                        isActive
-                          ? 'bg-brand text-ink font-extrabold shadow-subtle'
-                          : 'text-ink-muted font-semibold hover:text-ink'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
+        <select
+          aria-label="Filter status pembayaran"
+          value={paymentStatus}
+          onChange={(e) => {
+            setPaymentStatus(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-semibold text-ink shadow-subtle focus:outline-none focus:ring-2 focus:ring-brand cursor-pointer"
+        >
+          {PAYMENT_STATUS_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter jenis layanan"
+          value={orderType}
+          onChange={(e) => {
+            setOrderType(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-semibold text-ink shadow-subtle focus:outline-none focus:ring-2 focus:ring-brand cursor-pointer"
+        >
+          {ORDER_TYPE_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+
+        {hasSecondaryFilters && (
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-ink-muted hover:text-ink hover:bg-surface border border-transparent hover:border-border transition-smooth"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Filter</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => loadHistory()}
+          disabled={isRefreshing}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-ink-muted hover:text-ink hover:bg-surface border border-transparent hover:border-border transition-smooth ml-auto"
+          aria-label="Muat ulang riwayat"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-ink' : ''}`} />
+          <span>Segarkan</span>
+        </button>
+      </div>
+
+      {/* ── Yellow Summary Banner (matches Screenshot 1) ── */}
+      <div className="bg-[#FFF9DC] border border-[#E8BA00] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-subtle">
+        <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm text-ink">
+          <span className="inline-flex items-center gap-2">
+            <History className="w-4 h-4 text-[#946C00] shrink-0" />
+            <span className="text-ink-muted font-medium">Total transaksi:</span>
+            <strong className="font-extrabold text-ink">
+              {summary.total_transactions.toLocaleString('id-ID')}
+            </strong>
+          </span>
+          <span className="text-[#D4A800]/60 select-none" aria-hidden="true">
+            |
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="text-ink-muted font-medium">Total:</span>
+            <strong className="font-extrabold text-ink">
+              {formatIDR(summary.total_amount)}
+            </strong>
+          </span>
+        </div>
+
+        <span className="text-[11px] font-medium text-[#8A6D1B]">
+          {formatIndonesianPeriodLabel(fromDate, toDate)}
+        </span>
+      </div>
+
+      {/* ── Error Alert ── */}
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-danger-surface border border-danger/20 text-xs sm:text-sm text-danger font-semibold"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => loadHistory()}
+            className="ml-auto px-3 py-1 rounded-lg bg-surface border border-danger/20 text-xs font-bold hover:bg-danger-surface transition-colors"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
+
+      {/* ── Riwayat Transaksi Table Card ── */}
+      <section
+        aria-label="Daftar riwayat transaksi"
+        className="bg-surface rounded-2xl border border-border shadow-subtle overflow-hidden"
+      >
+        {/* Card Header */}
+        <div className="px-5 py-4 border-b border-border flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-ink">Riwayat Transaksi</h2>
+            <p className="text-xs text-ink-muted mt-0.5">
+              {orderStatus === 'COMPLETED'
+                ? 'Semua pesanan yang telah selesai'
+                : 'Semua pesanan pada periode terpilih (berdasarkan waktu pembuatan WIB)'}
+            </p>
+          </div>
+          {isRefreshing && !isLoading && (
+            <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+              <Loader className="w-3.5 h-3.5 animate-spin" />
+              Memperbarui...
+            </span>
+          )}
+        </div>
+
+        {/* Body: Loading / Empty / Table */}
+        {isLoading ? (
+          <div className="py-24 flex flex-col items-center justify-center gap-3 text-ink-muted">
+            <Loader className="w-6 h-6 animate-spin text-brand" />
+            <span className="text-xs sm:text-sm font-medium">Memuat riwayat transaksi...</span>
+          </div>
+        ) : orders.length === 0 ? (
+          /* ── Empty State (matches Screenshot 3) ── */
+          <div className="py-24 px-6 text-center space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-[#FFF6D6] flex items-center justify-center mx-auto">
+              <History className="w-6 h-6 text-[#946C00]" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-sm sm:text-base font-bold text-ink">
+                Tidak ada transaksi pada periode ini
+              </h3>
+              <p className="text-xs text-ink-muted">
+                Coba ubah rentang tanggal atau kata pencarian.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#FAF9F5] border-b border-border text-[10px] sm:text-[11px] font-bold text-ink-muted uppercase tracking-wider">
+                    <th className="py-3.5 px-5 whitespace-nowrap">
+                      {orderStatus === 'COMPLETED' ? 'Waktu Selesai' : 'Waktu'}
+                    </th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Kode Pesanan</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Nama Pemesan</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">Jenis Layanan</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap text-right">Total Bayar</th>
+                    <th className="py-3.5 px-5 whitespace-nowrap text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/80 text-xs sm:text-sm">
+                  {orders.map((order) => {
+                    const orderMeta = getOrderStatusMeta(order.order_status);
+                    const paymentMeta = getPaymentStatusMeta(order.payment_status);
+                    const displayTimestamp =
+                      orderStatus === 'COMPLETED' && order.completed_at
+                        ? order.completed_at
+                        : order.created_at;
+
+                    return (
+                      <tr
+                        key={order.id}
+                        onClick={() => handleOpenDetail(order)}
+                        className="hover:bg-[#FAF9F5] cursor-pointer transition-colors"
+                      >
+                        <td
+                          className="py-3.5 px-5 whitespace-nowrap text-ink-muted"
+                          title={`Dibuat: ${formatWibDateTimeFull(order.created_at)}`}
+                        >
+                          <span className="inline-flex items-center gap-2 text-xs font-medium">
+                            <Clock className="w-3.5 h-3.5 text-ink-light shrink-0" />
+                            {formatWibOrderTime(displayTimestamp, isMultiDay)}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap font-extrabold text-ink text-xs sm:text-sm">
+                          {order.order_code}
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="leading-tight">
+                            <span className="block font-medium text-ink text-xs sm:text-sm">
+                              {order.customer_name}
+                            </span>
+                            <span className="block text-[11px] text-ink-light">
+                              {order.customer_phone}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#F3F2EE] text-ink text-[11px] font-bold">
+                            {order.order_type === 'DINE_IN'
+                              ? order.table_number
+                                ? `Dine-in · Meja ${String(order.table_number).padStart(2, '0')}`
+                                : 'Dine-in'
+                              : 'Takeaway'}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap text-right font-extrabold text-ink text-xs sm:text-sm">
+                          {formatIDR(order.total_amount)}
+                        </td>
+                        <td className="py-3.5 px-5 whitespace-nowrap text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${orderMeta.badgeClass}`}
+                            >
+                              {orderMeta.label}
+                            </span>
+                            <span
+                              className={`px-2 py-1 rounded-full text-[10px] font-bold border ${paymentMeta.badgeClass}`}
+                            >
+                              {paymentMeta.label}
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
 
-            {/* Search Input */}
-            <div className="relative w-full lg:w-72">
-              <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Cari kode, nama, atau HP..."
-                aria-label="Cari kode pesanan, nama pemesan, atau nomor HP"
-                className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-surface border border-border text-xs font-medium text-ink placeholder:text-ink-light shadow-subtle focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand transition-smooth"
-              />
-              {searchInput && (
+            {/* Pagination Footer (matches Screenshot 1) */}
+            <div className="px-5 py-3.5 border-t border-border bg-surface flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs text-ink-muted font-medium">
+                {startItemIndex}–{endItemIndex} dari {totalItems.toLocaleString('id-ID')}{' '}
+                transaksi
+              </span>
+
+              <div className="flex items-center gap-1.5" role="navigation" aria-label="Pagination">
                 <button
                   type="button"
-                  onClick={() => setSearchInput('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink transition-colors"
-                  aria-label="Hapus pencarian"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="w-8 h-8 rounded-xl border border-border flex items-center justify-center text-ink-muted hover:text-ink hover:bg-surface-muted disabled:opacity-40 disabled:cursor-not-allowed transition-smooth"
+                  aria-label="Halaman sebelumnya"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <ChevronLeft className="w-4 h-4" />
                 </button>
-              )}
-            </div>
-          </div>
 
-          {/* ── Filter Row 2: Order Status, Payment Status, Order Type ── */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <select
-              aria-label="Filter status pesanan"
-              value={orderStatus}
-              onChange={(e) => {
-                setOrderStatus(e.target.value);
-                setPage(1);
-              }}
-              className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-semibold text-ink shadow-subtle focus:outline-none focus:ring-2 focus:ring-brand cursor-pointer"
-            >
-              {ORDER_STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Filter status pembayaran"
-              value={paymentStatus}
-              onChange={(e) => {
-                setPaymentStatus(e.target.value);
-                setPage(1);
-              }}
-              className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-semibold text-ink shadow-subtle focus:outline-none focus:ring-2 focus:ring-brand cursor-pointer"
-            >
-              {PAYMENT_STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Filter jenis layanan"
-              value={orderType}
-              onChange={(e) => {
-                setOrderType(e.target.value);
-                setPage(1);
-              }}
-              className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-semibold text-ink shadow-subtle focus:outline-none focus:ring-2 focus:ring-brand cursor-pointer"
-            >
-              {ORDER_TYPE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-
-            {hasSecondaryFilters && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-ink-muted hover:text-ink hover:bg-surface border border-transparent hover:border-border transition-smooth"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset Filter</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => loadHistory()}
-              disabled={isRefreshing}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-ink-muted hover:text-ink hover:bg-surface border border-transparent hover:border-border transition-smooth ml-auto"
-              aria-label="Muat ulang riwayat"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-ink' : ''}`} />
-              <span>Segarkan</span>
-            </button>
-          </div>
-
-          {/* ── Yellow Summary Banner (matches Screenshot 1) ── */}
-          <div className="bg-[#FFF9DC] border border-[#E8BA00] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-subtle">
-            <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm text-ink">
-              <span className="inline-flex items-center gap-2">
-                <History className="w-4 h-4 text-[#946C00] shrink-0" />
-                <span className="text-ink-muted font-medium">Total transaksi:</span>
-                <strong className="font-extrabold text-ink">
-                  {summary.total_transactions.toLocaleString('id-ID')}
-                </strong>
-              </span>
-              <span className="text-[#D4A800]/60 select-none" aria-hidden="true">
-                |
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="text-ink-muted font-medium">Total:</span>
-                <strong className="font-extrabold text-ink">
-                  {formatIDR(summary.total_amount)}
-                </strong>
-              </span>
-            </div>
-
-            <span className="text-[11px] font-medium text-[#8A6D1B]">
-              {formatIndonesianPeriodLabel(fromDate, toDate)}
-            </span>
-          </div>
-
-          {/* ── Error Alert ── */}
-          {error && (
-            <div
-              role="alert"
-              className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-danger-surface border border-danger/20 text-xs sm:text-sm text-danger font-semibold"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-              <button
-                type="button"
-                onClick={() => loadHistory()}
-                className="ml-auto px-3 py-1 rounded-lg bg-surface border border-danger/20 text-xs font-bold hover:bg-danger-surface transition-colors"
-              >
-                Coba Lagi
-              </button>
-            </div>
-          )}
-
-          {/* ── Riwayat Transaksi Table Card ── */}
-          <section
-            aria-label="Daftar riwayat transaksi"
-            className="bg-surface rounded-2xl border border-border shadow-subtle overflow-hidden"
-          >
-            {/* Card Header */}
-            <div className="px-5 py-4 border-b border-border flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm sm:text-base font-bold text-ink">Riwayat Transaksi</h2>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  {orderStatus === 'COMPLETED'
-                    ? 'Semua pesanan yang telah selesai'
-                    : 'Semua pesanan pada periode terpilih (berdasarkan waktu pembuatan WIB)'}
-                </p>
-              </div>
-              {isRefreshing && !isLoading && (
-                <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
-                  <Loader className="w-3.5 h-3.5 animate-spin" />
-                  Memperbarui...
-                </span>
-              )}
-            </div>
-
-            {/* Body: Loading / Empty / Table */}
-            {isLoading ? (
-              <div className="py-24 flex flex-col items-center justify-center gap-3 text-ink-muted">
-                <Loader className="w-6 h-6 animate-spin text-brand" />
-                <span className="text-xs sm:text-sm font-medium">Memuat riwayat transaksi...</span>
-              </div>
-            ) : orders.length === 0 ? (
-              /* ── Empty State (matches Screenshot 3) ── */
-              <div className="py-24 px-6 text-center space-y-3">
-                <div className="w-14 h-14 rounded-2xl bg-[#FFF6D6] flex items-center justify-center mx-auto">
-                  <History className="w-6 h-6 text-[#946C00]" />
-                </div>
-                <div className="space-y-1">
-                  <h3 className="text-sm sm:text-base font-bold text-ink">
-                    Tidak ada transaksi pada periode ini
-                  </h3>
-                  <p className="text-xs text-ink-muted">
-                    Coba ubah rentang tanggal atau kata pencarian.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-[#FAF9F5] border-b border-border text-[10px] sm:text-[11px] font-bold text-ink-muted uppercase tracking-wider">
-                        <th className="py-3.5 px-5 whitespace-nowrap">
-                          {orderStatus === 'COMPLETED' ? 'Waktu Selesai' : 'Waktu'}
-                        </th>
-                        <th className="py-3.5 px-4 whitespace-nowrap">Kode Pesanan</th>
-                        <th className="py-3.5 px-4 whitespace-nowrap">Nama Pemesan</th>
-                        <th className="py-3.5 px-4 whitespace-nowrap">Jenis Layanan</th>
-                        <th className="py-3.5 px-4 whitespace-nowrap text-right">Total Bayar</th>
-                        <th className="py-3.5 px-5 whitespace-nowrap text-right">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/80 text-xs sm:text-sm">
-                      {orders.map((order) => {
-                        const orderMeta = getOrderStatusMeta(order.order_status);
-                        const paymentMeta = getPaymentStatusMeta(order.payment_status);
-                        const displayTimestamp =
-                          orderStatus === 'COMPLETED' && order.completed_at
-                            ? order.completed_at
-                            : order.created_at;
-
-                        return (
-                          <tr
-                            key={order.id}
-                            onClick={() => handleOpenDetail(order)}
-                            className="hover:bg-[#FAF9F5] cursor-pointer transition-colors"
-                          >
-                            <td
-                              className="py-3.5 px-5 whitespace-nowrap text-ink-muted"
-                              title={`Dibuat: ${formatWibDateTimeFull(order.created_at)}`}
-                            >
-                              <span className="inline-flex items-center gap-2 text-xs font-medium">
-                                <Clock className="w-3.5 h-3.5 text-ink-light shrink-0" />
-                                {formatWibOrderTime(displayTimestamp, isMultiDay)}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-4 whitespace-nowrap font-extrabold text-ink text-xs sm:text-sm">
-                              {order.order_code}
-                            </td>
-                            <td className="py-3.5 px-4 whitespace-nowrap">
-                              <div className="leading-tight">
-                                <span className="block font-medium text-ink text-xs sm:text-sm">
-                                  {order.customer_name}
-                                </span>
-                                <span className="block text-[11px] text-ink-light">
-                                  {order.customer_phone}
-                                </span>
-                              </div>
-                            </td>
-                            <td className="py-3.5 px-4 whitespace-nowrap">
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#F3F2EE] text-ink text-[11px] font-bold">
-                                {order.order_type === 'DINE_IN'
-                                  ? order.table_number
-                                    ? `Dine-in · Meja ${String(order.table_number).padStart(2, '0')}`
-                                    : 'Dine-in'
-                                  : 'Takeaway'}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-4 whitespace-nowrap text-right font-extrabold text-ink text-xs sm:text-sm">
-                              {formatIDR(order.total_amount)}
-                            </td>
-                            <td className="py-3.5 px-5 whitespace-nowrap text-right">
-                              <div className="inline-flex items-center justify-end gap-1.5">
-                                <span
-                                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${orderMeta.badgeClass}`}
-                                >
-                                  {orderMeta.label}
-                                </span>
-                                <span
-                                  className={`px-2 py-1 rounded-full text-[10px] font-bold border ${paymentMeta.badgeClass}`}
-                                >
-                                  {paymentMeta.label}
-                                </span>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Pagination Footer (matches Screenshot 1) */}
-                <div className="px-5 py-3.5 border-t border-border bg-surface flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs text-ink-muted font-medium">
-                    {startItemIndex}–{endItemIndex} dari {totalItems.toLocaleString('id-ID')}{' '}
-                    transaksi
-                  </span>
-
-                  <div className="flex items-center gap-1.5" role="navigation" aria-label="Pagination">
-                    <button
-                      type="button"
-                      disabled={page <= 1}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      className="w-8 h-8 rounded-xl border border-border flex items-center justify-center text-ink-muted hover:text-ink hover:bg-surface-muted disabled:opacity-40 disabled:cursor-not-allowed transition-smooth"
-                      aria-label="Halaman sebelumnya"
+                {paginationItems.map((item, idx) =>
+                  item === 'ellipsis' ? (
+                    <span
+                      key={`ellipsis-${idx}`}
+                      className="px-1.5 text-xs text-ink-muted select-none"
                     >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-
-                    {paginationItems.map((item, idx) =>
-                      item === 'ellipsis' ? (
-                        <span
-                          key={`ellipsis-${idx}`}
-                          className="px-1.5 text-xs text-ink-muted select-none"
-                        >
-                          …
-                        </span>
-                      ) : (
-                        <button
-                          key={item}
-                          type="button"
-                          onClick={() => setPage(item)}
-                          aria-current={page === item ? 'page' : undefined}
-                          className={`min-w-[32px] h-8 px-2 rounded-xl text-xs transition-smooth ${
-                            page === item
-                              ? 'bg-brand text-ink font-extrabold shadow-subtle'
-                              : 'border border-border text-ink-muted font-semibold hover:text-ink hover:bg-surface-muted'
-                          }`}
-                        >
-                          {item}
-                        </button>
-                      )
-                    )}
-
+                      …
+                    </span>
+                  ) : (
                     <button
+                      key={item}
                       type="button"
-                      disabled={totalPages === 0 || page >= totalPages}
-                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                      className="w-8 h-8 rounded-xl border border-border flex items-center justify-center text-ink-muted hover:text-ink hover:bg-surface-muted disabled:opacity-40 disabled:cursor-not-allowed transition-smooth"
-                      aria-label="Halaman berikutnya"
+                      onClick={() => setPage(item)}
+                      aria-current={page === item ? 'page' : undefined}
+                      className={`min-w-[32px] h-8 px-2 rounded-xl text-xs transition-smooth ${
+                        page === item
+                          ? 'bg-brand text-ink font-extrabold shadow-subtle'
+                          : 'border border-border text-ink-muted font-semibold hover:text-ink hover:bg-surface-muted'
+                      }`}
                     >
-                      <ChevronRight className="w-4 h-4" />
+                      {item}
                     </button>
-                  </div>
-                </div>
-              </>
-            )}
-          </section>
-        </main>
-      </div>
+                  )
+                )}
+
+                <button
+                  type="button"
+                  disabled={totalPages === 0 || page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="w-8 h-8 rounded-xl border border-border flex items-center justify-center text-ink-muted hover:text-ink hover:bg-surface-muted disabled:opacity-40 disabled:cursor-not-allowed transition-smooth"
+                  aria-label="Halaman berikutnya"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+    </main>
 
       {/* ── Order Detail Modal (GET /api/v1/staff/orders/:id) ─────────── */}
       {selectedOrder && (
@@ -1046,6 +817,6 @@ export const OrderHistoryPage: React.FC = () => {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };

@@ -12,6 +12,8 @@ export default {
           hover: '#D4A800',
           subtle: '#FFF8DB',
           light: '#FFFCED',
+          // Dark yellow for small text on white (≈4.9:1 contrast, WCAG AA)
+          strong: '#8F6B00',
         },
         ink: {
           DEFAULT: '#242424',

@@ -138,14 +138,17 @@ export async function seed(): Promise<void> {
   }
   console.log(`✅ Menu items seeded/upserted: ${seededMenuCount}`);
 
-  // 3. Idempotent Seed for Initial Staff & Admin Accounts
+  // 3. Idempotent Seed for Initial Staff, Admin & Owner Accounts
   const staffEmail = process.env.INITIAL_STAFF_EMAIL || 'staff@mavera.local';
   const staffPassword = process.env.INITIAL_STAFF_PASSWORD || 'StaffMavera123!';
   const adminEmail = process.env.INITIAL_ADMIN_EMAIL || 'admin@mavera.local';
   const adminPassword = process.env.INITIAL_ADMIN_PASSWORD || 'AdminMavera123!';
+  const ownerEmail = process.env.INITIAL_OWNER_EMAIL || 'owner@mavera.local';
+  const ownerPassword = process.env.INITIAL_OWNER_PASSWORD || 'OwnerMavera123!';
 
   const staffPasswordHash = await bcrypt.hash(staffPassword, 10);
   const adminPasswordHash = await bcrypt.hash(adminPassword, 10);
+  const ownerPasswordHash = await bcrypt.hash(ownerPassword, 10);
 
   const staffUser = await prisma.user.upsert({
     where: { email: staffEmail },
@@ -177,9 +180,25 @@ export async function seed(): Promise<void> {
     },
   });
 
+  const ownerUser = await prisma.user.upsert({
+    where: { email: ownerEmail },
+    update: {
+      isActive: true,
+      role: 'OWNER',
+    },
+    create: {
+      name: 'Owner Mavera',
+      email: ownerEmail,
+      passwordHash: ownerPasswordHash,
+      role: 'OWNER',
+      isActive: true,
+    },
+  });
+
   console.log(`✅ Operational users seeded:`);
   console.log(`   - Staff: ${staffUser.email} (Role: ${staffUser.role})`);
   console.log(`   - Admin: ${adminUser.email} (Role: ${adminUser.role})`);
+  console.log(`   - Owner: ${ownerUser.email} (Role: ${ownerUser.role})`);
 
   // 4. Idempotent Seed for Dummy Orders (for initial API testing)
   const availableMenus = await prisma.menu.findMany({
