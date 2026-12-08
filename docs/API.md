@@ -233,7 +233,7 @@ All application endpoints below are relative to `/api/v1`.
 ### 5.1 Phase 1
 
 | Method | Endpoint | Access | Purpose |
-| `GET` | `/menus` | Public | List available menus and support search |
+| `GET` | `/menus` | Public | List non-deleted menus (sold-out items included as `is_available: false`) and support search |
 | `GET` | `/menus/:id` | Public | Get menu details |
 | `POST` | `/orders` | Public, rate-limited | Create a guest order |
 | `GET` | `/orders/:order_code` | Valid tracking token required | Read order status and safe order details |
@@ -249,10 +249,10 @@ All application endpoints below are relative to `/api/v1`.
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
 | `POST` | `/admin/auth/login` | Public, rate-limited | Admin login if separated from shared `/auth` flow |
-| `GET` | `/admin/menus` | Admin | List all menus, including unavailable items |
-| `POST` | `/admin/menus` | Admin | Create menu |
-| `PATCH` | `/admin/menus/:menu_id` | Admin | Update menu fields |
-| `DELETE` | `/admin/menus/:menu_id` | Admin | Soft-delete menu |
+| `GET` | `/admin/menus` | Admin, Owner | List all non-deleted menus, including unavailable items |
+| `POST` | `/admin/menus` | Admin, Owner | Create menu |
+| `PATCH` | `/admin/menus/:id` | Admin, Owner | Update menu fields, including the availability toggle |
+| `DELETE` | `/admin/menus/:id` | Admin, Owner | Soft-delete menu |
 | `GET` | `/admin/orders` | Admin | List active/working orders |
 | `GET` | `/admin/orders/history` | Admin | List completed order history |
 | `GET` | `/admin/orders/:order_id` | Admin | Get order detail |
@@ -269,7 +269,7 @@ The Phase 2 endpoints are documented as planned endpoints; they are not required
 
 ### 6.1 `GET /menus`
 
-Returns available, non-deleted menu items.
+Returns non-deleted menu items, **including unavailable (sold-out) items**, which are flagged with `is_available: false` / `available: false` so the catalog can show them as "Habis" (SRS US-01). Ordering an unavailable or deleted item is still rejected by `POST /orders` with `422`. Soft-deleted items are never returned.
 
 Query parameters:
 
@@ -301,10 +301,10 @@ The URL above is illustrative only. Real menu image URLs must come from configur
 
 ### 6.2 `GET /menus/:id`
 
-Returns the details of one available, non-deleted menu item.
+Returns the details of one non-deleted menu item. Unavailable items are returned with `is_available: false`.
 
-- `200`: menu returned.
-- `404`: menu does not exist, is unavailable, or is not publicly viewable.
+- `200`: menu returned (available or sold out).
+- `404`: menu does not exist or has been soft-deleted.
 
 Example:
 
@@ -678,6 +678,18 @@ Header:
 
 Returns the authenticated user's ID, name, and role. It must not return password hashes or secrets.
 
+**Authentication on every protected endpoint.** After the JWT signature and expiry are verified, the backend loads the user from the database on every request. `req.user` (including the role used for authorization) comes from the database, never from the token payload, so deactivation or a role change takes effect immediately, even for tokens still inside their 8-hour lifetime.
+
+| Situation | Status | Code |
+|---|---:|---|
+| No `Authorization: Bearer` header | 401 | `UNAUTHORIZED` |
+| Token signature invalid / malformed | 401 | `INVALID_TOKEN` |
+| Token expired | 401 | `TOKEN_EXPIRED` |
+| Token valid but user missing or `isActive = false` | 401 | `ACCOUNT_INACTIVE` ("Akun tidak aktif. Hubungi admin.") |
+| User active but role not allowed for the endpoint | 403 | `FORBIDDEN` |
+
+The internal frontend logs the user out and redirects to `/staff/login` on any of the 401 responses above.
+
 ### 9.3 `PATCH /internal/orders/:order_id/status`
 
 This endpoint is required in Phase 1. It is protected by staff/admin authentication and authorization.
@@ -731,33 +743,99 @@ These endpoints are planned for Phase 2 and are not blockers for the Phase 1 cus
 
 ### 10.1 Menu Management
 
+**Implemented** (`server/src/routes/admin.routes.ts`). Every endpoint requires `Authorization: Bearer <token>` of an active `ADMIN` or `OWNER`. No token / inactive account: `401`. `STAFF`: `403 FORBIDDEN`.
+
+Fixed categories (`MENU_CATEGORIES`, server and client): `Ayam Geprek`, `Ala Carte`, `Minuman`.
+
+#### Response DTO (`AdminMenuDto`)
+
+```json
+{
+  "id": 12,
+  "name": "Ayam Geprek Keju",
+  "category": "Ayam Geprek",
+  "price": 18000,
+  "description": null,
+  "image_url": "https://cdn.example.invalid/menu/keju.jpg",
+  "is_available": true,
+  "has_spice_level": true,
+  "sort_order": 36,
+  "created_at": "2026-12-08T03:00:00.000Z",
+  "updated_at": "2026-12-08T03:00:00.000Z"
+}
+```
+
 #### `GET /admin/menus`
 
-Returns all menus, including unavailable items. Requires admin authorization.
+Returns all **non-deleted** menus, including unavailable ones, ordered by `sort_order` then `name`.
+
+| Query | Rule |
+|---|---|
+| `search` | Optional, trimmed, max 100 chars; case-insensitive match on name |
+| `category` | Optional, one of the fixed categories |
+
+`200` with `data: AdminMenuDto[]`. Invalid query: `422 VALIDATION_ERROR`.
 
 #### `POST /admin/menus`
+
+Body is strict: unknown fields (e.g. `id`, `sort_order`, `is_deleted`) are rejected with `422`.
+
+| Field | Rule |
+|---|---|
+| `name` | Required. Trimmed, inner whitespace collapsed, 3–80 characters |
+| `category` | Required. One of the fixed categories |
+| `price` | Required. JSON integer, 1–10,000,000 (whole rupiah). Strings and decimals are rejected |
+| `description` | Optional. Trimmed, max 255. Empty string / `null` is stored as `null` |
+| `image_url` | Optional. Max 255, valid URL with the `https:` scheme. Empty string / `null` is stored as `null`. No file upload |
+| `is_available` | Optional boolean, default `true` |
+| `has_spice_level` | Optional boolean, default `false` |
+
+`sort_order` of a new menu is `max(sort_order) + 1` among non-deleted menus.
 
 Example request:
 
 ```json
 {
-  "name": "Ayam Geprek",
-  "description": "Ayam geprek dengan nasi",
+  "name": "Ayam Geprek Keju",
+  "category": "Ayam Geprek",
   "price": 18000,
-  "photo_url": null,
-  "available": true
+  "image_url": "https://cdn.example.invalid/menu/keju.jpg",
+  "has_spice_level": true
 }
 ```
 
-The backend validates the name, price, and availability. Price must be a valid non-negative or positive integer according to the approved pricing rule.
+Responses: `201` with the created `AdminMenuDto`; `409 MENU_NAME_TAKEN`; `422 VALIDATION_ERROR`.
 
-#### `PATCH /admin/menus/:menu_id`
+**Duplicate names.** Before create/update, the name is checked case-insensitively against non-deleted menus (excluding the menu itself on update). A clash returns:
 
-Updates only the provided fields. Validate every field and reject unknown or invalid fields.
+```json
+{
+  "success": false,
+  "error": {
+    "code": "MENU_NAME_TAKEN",
+    "message": "Nama menu sudah dipakai",
+    "details": [{ "field": "name", "message": "Nama menu sudah dipakai" }]
+  }
+}
+```
 
-#### `DELETE /admin/menus/:menu_id`
+The database unique constraint on `name` (Prisma `P2002`) is mapped to the same error as a last line of defence against concurrent requests.
 
-Performs a soft delete. Historical order-item snapshots must remain readable. If a menu is referenced by historical orders, do not physically delete the historical record.
+#### `PATCH /admin/menus/:id`
+
+Same field rules as `POST`, every field optional, at least one field required (empty body: `422`). Use it for the availability toggle: `{ "is_available": false }`. The client sends only changed fields.
+
+Responses: `200` with the updated `AdminMenuDto`; `404 NOT_FOUND` (missing or soft-deleted id); `409 MENU_NAME_TAKEN`; `422 VALIDATION_ERROR`.
+
+Changing a menu's price or name never alters existing orders: `OrderItem` keeps its own `menuName` / `unitPrice` snapshot.
+
+#### `DELETE /admin/menus/:id`
+
+Soft delete in a single update: `isDeleted = true`, `isAvailable = false`, and `name = "<name> [dihapus #<id>]"` so the original name can be reused. If the result would exceed 100 characters, the original name is truncated and the suffix stays intact. The menu disappears from the admin list and the public catalog; historical order items remain readable (`OrderItem.menuId` uses `onDelete: SetNull` for hard deletes, which the API never performs).
+
+Responses: `200` with `{ "id": 12, "deleted": true }`; `404 NOT_FOUND` for a missing or already deleted id.
+
+**Known limitation:** there is no optimistic locking; if two admins edit the same menu at the same time, the last write wins.
 
 ### 10.2 Order Management
 
@@ -882,9 +960,14 @@ Required integrity properties:
 |---|---:|---|
 | `VALIDATION_ERROR` | 422 | Request fields fail validation |
 | `UNAUTHORIZED` | 401 | Missing or invalid authentication/tracking capability |
+| `INVALID_TOKEN` | 401 | Access token signature invalid or malformed |
+| `TOKEN_EXPIRED` | 401 | Access token expired; sign in again |
+| `ACCOUNT_INACTIVE` | 401 | Token valid but the user no longer exists or is deactivated |
 | `FORBIDDEN` | 403 | Identity lacks permission or Midtrans signature is invalid |
 | `NOT_FOUND` | 404 | Resource not found or access intentionally concealed |
 | `INVALID_STATUS_TRANSITION` | 409 | Requested order transition is not allowed |
+| `MENU_NAME_TAKEN` | 409 | Another non-deleted menu already uses this name (case-insensitive) |
+| `CONFLICT` | 409 | Generic unique-constraint violation |
 | `ORDER_ALREADY_PAID` | 409 | A new payment attempt is not allowed because payment is confirmed |
 | `PAYMENT_ATTEMPT_IN_PROGRESS` | 409 | An unresolved payment attempt already exists |
 | `IDEMPOTENCY_CONFLICT` | 409 | An idempotency key was reused with a different request |

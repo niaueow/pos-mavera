@@ -3,11 +3,31 @@ import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { OrderStatus, OrderType, PaymentStatus } from '@prisma/client';
 
-const { mockAggregate, mockFindMany, mockFindUnique } = vi.hoisted(() => ({
-  mockAggregate: vi.fn(),
-  mockFindMany: vi.fn(),
-  mockFindUnique: vi.fn(),
-}));
+// Each role gets its own user id so the mocked DB lookup in `authenticate`
+// (which loads the user by id on every request) returns the matching active user.
+// CUSTOMER is mapped too, so the 403 check still reaches `authorize`.
+const { mockAggregate, mockFindMany, mockFindUnique, mockUserFindUnique, ROLE_USER_IDS } =
+  vi.hoisted(() => {
+    const ROLE_USER_IDS: Record<string, number> = { STAFF: 1, ADMIN: 2, OWNER: 3, CUSTOMER: 4 };
+    const mockUserFindUnique = vi.fn(async ({ where }: { where: { id: number } }) => {
+      const role = Object.keys(ROLE_USER_IDS).find((key) => ROLE_USER_IDS[key] === where.id);
+      if (!role) return null;
+      return {
+        id: where.id,
+        email: `${role.toLowerCase()}@mavera.local`,
+        name: `Test ${role}`,
+        role,
+        isActive: true,
+      };
+    });
+    return {
+      mockAggregate: vi.fn(),
+      mockFindMany: vi.fn(),
+      mockFindUnique: vi.fn(),
+      mockUserFindUnique,
+      ROLE_USER_IDS,
+    };
+  });
 
 vi.mock('../src/config/prisma', () => ({
   prisma: {
@@ -15,6 +35,9 @@ vi.mock('../src/config/prisma', () => ({
       aggregate: mockAggregate,
       findMany: mockFindMany,
       findUnique: mockFindUnique,
+    },
+    user: {
+      findUnique: mockUserFindUnique,
     },
   },
 }));
@@ -25,7 +48,7 @@ import { env } from '../src/config/env';
 function signRoleToken(role: string) {
   return jwt.sign(
     {
-      id: 1,
+      id: ROLE_USER_IDS[role],
       email: `${role.toLowerCase()}@mavera.local`,
       name: `Test ${role}`,
       role,

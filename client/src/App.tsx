@@ -10,8 +10,10 @@ import { CartPage } from './pages/CartPage';
 import { StaffLoginPage } from './pages/StaffLoginPage';
 import { StaffDashboardPage } from './pages/StaffDashboardPage';
 import { OrderHistoryPage } from './pages/OrderHistoryPage';
+import { AdminMenuPage } from './pages/admin/AdminMenuPage';
 import { TrackingPage } from './pages/TrackingPage';
 import OwnerReportPage from './pages/OwnerReportPage';
+import { StaffLayout } from './layouts/StaffLayout';
 
 export const App: React.FC = () => {
   return (
@@ -19,15 +21,22 @@ export const App: React.FC = () => {
       <AuthProvider>
         <CartProvider>
           <Routes>
-            {/* ── Staff & Owner routes: standalone layout, no Navbar ── */}
+            {/* ── Internal routes: shared StaffLayout (sidebar + header), no Navbar ── */}
+            {/* Nav items, titles and roles live in config/staffNav.ts */}
             <Route path="/staff/login" element={<StaffLoginPage />} />
-            <Route element={<ProtectedRoute roles={['STAFF', 'ADMIN', 'OWNER']} />}>
-              <Route path="/staff/orders" element={<StaffDashboardPage />} />
-              <Route path="/staff/history" element={<OrderHistoryPage />} />
-              <Route path="/admin/history" element={<OrderHistoryPage />} />
-            </Route>
-            <Route element={<ProtectedRoute roles={['OWNER']} />}>
-              <Route path="/owner/reports" element={<OwnerReportPage />} />
+            <Route element={<ProtectedRoute />}>
+              {/* Legacy link from the history feature; keeps old bookmarks working. */}
+              <Route path="/admin/history" element={<Navigate to="/staff/history" replace />} />
+              <Route element={<StaffLayout />}>
+                <Route path="/staff/orders" element={<StaffDashboardPage />} />
+                <Route path="/staff/history" element={<OrderHistoryPage />} />
+                <Route element={<ProtectedRoute roles={['ADMIN', 'OWNER']} />}>
+                  <Route path="/admin/menus" element={<AdminMenuPage />} />
+                </Route>
+                <Route element={<ProtectedRoute roles={['OWNER']} />}>
+                  <Route path="/owner/reports" element={<OwnerReportPage />} />
+                </Route>
+              </Route>
             </Route>
 
             {/* ── Menu + Cart: shared Navbar + cart UX ── */}
