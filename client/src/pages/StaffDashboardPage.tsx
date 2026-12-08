@@ -375,7 +375,7 @@ export const StaffDashboardPage: React.FC = () => {
             <div className="leading-tight">
               <span className="block text-base font-extrabold text-ink">Mavera</span>
               <span className="block text-[10px] font-bold text-ink-muted uppercase tracking-wider">
-                ADMIN
+                {user?.role || 'ADMIN'}
               </span>
             </div>
           </div>
@@ -396,29 +396,35 @@ export const StaffDashboardPage: React.FC = () => {
               </span>
             </button>
 
-            <div
-              className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-ink-muted text-sm font-medium opacity-70 cursor-default"
-              title="Tersedia pada Tahap 2 (Admin Dashboard)"
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-              <span>Kelola Menu</span>
-            </div>
+            {(user?.role === 'ADMIN' || user?.role === 'OWNER') && (
+              <div
+                className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-ink-muted text-sm font-medium opacity-70 cursor-default"
+                title="Kelola Menu (Phase 2)"
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+                <span>Kelola Menu</span>
+              </div>
+            )}
 
-            <div
-              className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-ink-muted text-sm font-medium opacity-70 cursor-default"
-              title="Tersedia pada Tahap 2 (Admin Dashboard)"
+            <button
+              type="button"
+              onClick={() => navigate('/staff/history')}
+              className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-ink-muted hover:text-ink hover:bg-surface-muted text-sm font-medium transition-smooth"
             >
               <History className="w-4 h-4" />
               <span>Riwayat</span>
-            </div>
+            </button>
 
-            <div
-              className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-ink-muted text-sm font-medium opacity-70 cursor-default"
-              title="Tersedia pada Tahap 2 (Owner Dashboard)"
-            >
-              <BarChart3 className="w-4 h-4" />
-              <span>Laporan</span>
-            </div>
+            {user?.role === 'OWNER' && (
+              <button
+                type="button"
+                onClick={() => navigate('/owner/reports')}
+                className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-ink-muted hover:text-ink hover:bg-surface-muted text-sm font-medium transition-smooth"
+              >
+                <BarChart3 className="w-4 h-4" />
+                <span>Laporan</span>
+              </button>
+            )}
           </nav>
         </div>
 

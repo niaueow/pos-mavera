@@ -9,6 +9,7 @@ import { MenuPage } from './pages/MenuPage';
 import { CartPage } from './pages/CartPage';
 import { StaffLoginPage } from './pages/StaffLoginPage';
 import { StaffDashboardPage } from './pages/StaffDashboardPage';
+import { OrderHistoryPage } from './pages/OrderHistoryPage';
 import { TrackingPage } from './pages/TrackingPage';
 import OwnerReportPage from './pages/OwnerReportPage';
 
@@ -20,8 +21,10 @@ export const App: React.FC = () => {
           <Routes>
             {/* ── Staff & Owner routes: standalone layout, no Navbar ── */}
             <Route path="/staff/login" element={<StaffLoginPage />} />
-            <Route element={<ProtectedRoute />}>
+            <Route element={<ProtectedRoute roles={['STAFF', 'ADMIN', 'OWNER']} />}>
               <Route path="/staff/orders" element={<StaffDashboardPage />} />
+              <Route path="/staff/history" element={<OrderHistoryPage />} />
+              <Route path="/admin/history" element={<OrderHistoryPage />} />
             </Route>
             <Route element={<ProtectedRoute roles={['OWNER']} />}>
               <Route path="/owner/reports" element={<OwnerReportPage />} />
