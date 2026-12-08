@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OrderStatus, OrderType } from '@prisma/client';
+import { OrderStatus, OrderType, PaymentStatus } from '@prisma/client';
 
 const STATUS_ALIAS_MAP: Record<string, OrderStatus> = {
   'MENUNGGU PEMBAYARAN': OrderStatus.PENDING_PAYMENT,
@@ -80,7 +80,87 @@ export const getStaffOrdersQuerySchema = z.object({
     .optional(),
 });
 
+function normalizeUpperString(val: unknown): unknown {
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    return trimmed === '' ? undefined : trimmed.toUpperCase();
+  }
+  return val;
+}
+
+function emptyStringToUndefined(val: unknown): unknown {
+  if (typeof val === 'string' && val.trim() === '') {
+    return undefined;
+  }
+  return val;
+}
+
+export const getOrderHistoryQuerySchema = z.object({
+  from: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().max(40, 'Format tanggal mulai terlalu panjang').optional()
+  ),
+  to: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().max(40, 'Format tanggal akhir terlalu panjang').optional()
+  ),
+  order_status: z.preprocess(
+    (val) => {
+      const cleaned = emptyStringToUndefined(val);
+      return cleaned === undefined ? undefined : normalizeStatusInput(cleaned);
+    },
+    z
+      .nativeEnum(OrderStatus, {
+        errorMap: () => ({ message: 'Filter status pesanan tidak valid' }),
+      })
+      .optional()
+  ),
+  status: z.preprocess(
+    (val) => {
+      const cleaned = emptyStringToUndefined(val);
+      return cleaned === undefined ? undefined : normalizeStatusInput(cleaned);
+    },
+    z
+      .nativeEnum(OrderStatus, {
+        errorMap: () => ({ message: 'Filter status pesanan tidak valid' }),
+      })
+      .optional()
+  ),
+  payment_status: z.preprocess(
+    normalizeUpperString,
+    z
+      .nativeEnum(PaymentStatus, {
+        errorMap: () => ({ message: 'Filter status pembayaran tidak valid' }),
+      })
+      .optional()
+  ),
+  order_type: z.preprocess(
+    normalizeUpperString,
+    z
+      .nativeEnum(OrderType, {
+        errorMap: () => ({ message: 'Filter tipe pesanan harus DINE_IN atau TAKEAWAY' }),
+      })
+      .optional()
+  ),
+  search: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().max(100, 'Kata pencarian maksimal 100 karakter').optional()
+  ),
+  page: z.coerce
+    .number({ invalid_type_error: 'Parameter page harus berupa angka' })
+    .int('Parameter page harus bilangan bulat')
+    .min(1, 'Parameter page minimal 1')
+    .default(1),
+  limit: z.coerce
+    .number({ invalid_type_error: 'Parameter limit harus berupa angka' })
+    .int('Parameter limit harus bilangan bulat')
+    .min(1, 'Parameter limit minimal 1')
+    .max(100, 'Parameter limit maksimal 100')
+    .default(20),
+});
+
 export type LoginInput = z.infer<typeof loginSchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
 export type GetStaffOrdersQuery = z.infer<typeof getStaffOrdersQuerySchema>;
+export type GetOrderHistoryQuery = z.infer<typeof getOrderHistoryQuerySchema>;
 
