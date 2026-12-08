@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { useSessionGuard } from '../hooks/useSessionGuard';
+import { useStaffLayout } from '../layouts/StaffLayout';
 import {
   getActiveOrders,
   getOrderById,
@@ -14,22 +15,16 @@ import {
 import { ApiClientError } from '../services/apiClient';
 import { formatIDR } from '../utils/currency';
 import {
-  LogOut,
   Check,
   RefreshCw,
   ArrowRight,
   AlertCircle,
   Loader,
-  Receipt,
-  SlidersHorizontal,
-  History,
-  BarChart3,
   X,
   Phone,
   User as UserIcon,
   Clock,
   FileText,
-  ChevronDown,
 } from 'lucide-react';
 
 type ConfirmDialogState = {
@@ -38,34 +33,10 @@ type ConfirmDialogState = {
   nextStatus: string | null;
 };
 
-function formatIndonesianDateTime(date: Date): string {
-  const days = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
-  const dayName = days[date.getDay()];
-  const dayNum = date.getDate();
-  const monthName = months[date.getMonth()];
-  const year = date.getFullYear();
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${dayName}, ${dayNum} ${monthName} ${year} · ${hours}.${minutes}`;
-}
-
 export const StaffDashboardPage: React.FC = () => {
-  const { user, token, logout } = useAuth();
-  const navigate = useNavigate();
+  const { token } = useAuth();
+  const handleSessionError = useSessionGuard();
+  const { setActiveOrderCount } = useStaffLayout();
 
   const [orders, setOrders] = useState<ActiveOrder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -100,19 +71,17 @@ export const StaffDashboardPage: React.FC = () => {
       try {
         const res = await getActiveOrders(token);
         setOrders(res.data);
+        // Keep the sidebar "Pesanan" badge in sync with this page.
+        setActiveOrderCount(res.data.length);
       } catch (err) {
-        if (err instanceof ApiClientError && err.statusCode === 401) {
-          logout();
-          navigate('/staff/login', { replace: true });
-          return;
-        }
+        if (handleSessionError(err)) return;
         setError('Gagal memuat daftar pesanan aktif. Silakan muat ulang.');
       } finally {
         setIsLoading(false);
         setIsRefreshing(false);
       }
     },
-    [token, logout, navigate]
+    [token, handleSessionError, setActiveOrderCount]
   );
 
   useEffect(() => {
@@ -120,11 +89,6 @@ export const StaffDashboardPage: React.FC = () => {
     const interval = setInterval(() => loadOrders(true), 15000); // Auto-refresh every 15s
     return () => clearInterval(interval);
   }, [loadOrders]);
-
-  const handleLogout = () => {
-    logout();
-    navigate('/staff/login', { replace: true });
-  };
 
   /**
    * Opens the Order Detail Modal and fetches complete order detail + status_logs from GET /api/v1/staff/orders/:id
@@ -229,22 +193,6 @@ export const StaffDashboardPage: React.FC = () => {
   const filteredOrders = orders.filter(
     (o) => activeFilter === 'ALL' || o.order_status === activeFilter
   );
-
-  const userInitials = user?.name
-    ? user.name
-        .split(' ')
-        .map((part) => part[0])
-        .join('')
-        .substring(0, 2)
-        .toUpperCase()
-    : 'MV';
-
-  const roleDisplay =
-    user?.role === 'OWNER'
-      ? 'Owner'
-      : user?.role === 'ADMIN'
-        ? 'Admin'
-        : 'Kasir / Dapur';
 
   const renderOrderCard = (order: ActiveOrder) => {
     const statusMeta = getOrderStatusMeta(order.order_status);
@@ -363,269 +311,148 @@ export const StaffDashboardPage: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FAF9F5] flex font-sans text-ink">
-      {/* ── Left Sidebar (matches dashboard order all.png) ────────────── */}
-      <aside className="hidden md:flex md:w-60 lg:w-64 bg-surface border-r border-border flex-col justify-between shrink-0 select-none">
-        <div className="p-4 space-y-6">
-          {/* Brand Header */}
-          <div className="flex items-center gap-3 px-2 pt-1">
-            <div className="w-10 h-10 rounded-xl bg-brand flex items-center justify-center text-ink font-extrabold text-sm">
-              MG
-            </div>
-            <div className="leading-tight">
-              <span className="block text-base font-extrabold text-ink">Mavera</span>
-              <span className="block text-[10px] font-bold text-ink-muted uppercase tracking-wider">
-                ADMIN
-              </span>
-            </div>
-          </div>
-
-          {/* Navigation Menu */}
-          <nav className="space-y-1">
-            <button
-              type="button"
-              onClick={() => setActiveFilter('ALL')}
-              className="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl bg-[#FFF6D6] text-ink font-bold text-sm transition-smooth"
-            >
-              <span className="flex items-center gap-3">
-                <Receipt className="w-4 h-4 text-ink" />
-                <span>Pesanan</span>
-              </span>
-              <span className="w-6 h-6 rounded-full bg-brand text-ink text-xs font-extrabold flex items-center justify-center">
-                {orders.length}
-              </span>
-            </button>
-
-            <div
-              className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-ink-muted text-sm font-medium opacity-70 cursor-default"
-              title="Tersedia pada Tahap 2 (Admin Dashboard)"
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-              <span>Kelola Menu</span>
-            </div>
-
-            <div
-              className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-ink-muted text-sm font-medium opacity-70 cursor-default"
-              title="Tersedia pada Tahap 2 (Admin Dashboard)"
-            >
-              <History className="w-4 h-4" />
-              <span>Riwayat</span>
-            </div>
-
-            <div
-              className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl text-ink-muted text-sm font-medium opacity-70 cursor-default"
-              title="Tersedia pada Tahap 2 (Owner Dashboard)"
-            >
-              <BarChart3 className="w-4 h-4" />
-              <span>Laporan</span>
-            </div>
-          </nav>
+    <>
+    <main className="flex-1 p-4 sm:p-6 space-y-5 max-w-[1400px] w-full mx-auto">
+      {/* Filter Bar Card */}
+      <div className="bg-surface rounded-2xl border border-border p-2 flex flex-wrap items-center justify-between gap-2 shadow-subtle">
+        <div className="flex items-center gap-1.5 flex-wrap" role="tablist">
+          {filterTabs.map(({ key, label, count }) => {
+            const isActive = activeFilter === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveFilter(key)}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs transition-smooth ${
+                  isActive
+                    ? 'bg-brand text-ink font-extrabold shadow-subtle'
+                    : 'bg-[#F4F3EF] text-ink font-semibold hover:bg-border/50'
+                }`}
+              >
+                <span>{label}</span>
+                <span
+                  className={`w-5 h-5 rounded-full text-[11px] font-extrabold flex items-center justify-center ${
+                    isActive
+                      ? 'bg-ink/15 text-ink'
+                      : 'bg-ink/10 text-ink-muted'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Bottom User Profile & Logout */}
-        <div className="p-4 border-t border-border space-y-2">
-          <div className="flex items-center justify-between p-2.5 rounded-2xl bg-surface-muted border border-border/60">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-brand text-ink font-extrabold text-xs flex items-center justify-center shrink-0">
-                {userInitials}
-              </div>
-              <div className="min-w-0 leading-tight">
-                <p className="text-xs font-bold text-ink truncate">
-                  {user?.name || 'Staf Mavera'}
-                </p>
-                <p className="text-[11px] text-ink-muted truncate">{roleDisplay}</p>
-              </div>
-            </div>
-            <ChevronDown className="w-3.5 h-3.5 text-ink-muted shrink-0" />
-          </div>
+        <button
+          type="button"
+          onClick={() => loadOrders()}
+          disabled={isRefreshing}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-ink-muted hover:text-ink hover:bg-surface-muted transition-smooth ml-auto"
+          aria-label="Refresh Status API"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-ink' : ''}`} />
+          <span>Status API</span>
+        </button>
+      </div>
 
+      {/* Error Banner */}
+      {error && (
+        <div
+          className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-danger-surface border border-danger/20 text-xs sm:text-sm text-danger font-semibold"
+          role="alert"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
           <button
             type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-ink-muted hover:text-danger hover:bg-danger-surface/50 transition-smooth"
+            onClick={() => setError(null)}
+            className="ml-auto text-xs underline"
           >
-            <LogOut className="w-4 h-4" />
-            <span>Keluar</span>
+            Tutup
           </button>
         </div>
-      </aside>
+      )}
 
-      {/* ── Main Content Area ─────────────────────────────────────────── */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Header */}
-        <header className="sticky top-0 z-20 bg-surface border-b border-border px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="md:hidden w-8 h-8 rounded-lg bg-brand flex items-center justify-center text-ink font-extrabold text-xs">
-              MG
-            </div>
-            <h1 className="text-lg sm:text-xl font-bold text-ink">Pesanan Masuk</h1>
+      {/* Main Order Board */}
+      {isLoading ? (
+        <div className="flex items-center justify-center py-24 gap-3 text-ink-muted">
+          <Loader className="w-6 h-6 animate-spin" />
+          <span className="text-sm font-medium">Memuat pesanan aktif...</span>
+        </div>
+      ) : orders.length === 0 ? (
+        <div className="bg-surface rounded-2xl border border-border p-12 text-center space-y-3">
+          <div className="w-14 h-14 rounded-2xl bg-brand-subtle flex items-center justify-center text-2xl mx-auto">
+            🍽️
           </div>
+          <h2 className="text-base font-extrabold text-ink">
+            Belum Ada Pesanan Aktif
+          </h2>
+          <p className="text-xs text-ink-muted max-w-sm mx-auto">
+            Pesanan yang sudah dibayar akan otomatis tampil di sini secara real-time.
+          </p>
+        </div>
+      ) : activeFilter === 'ALL' ? (
+        /* ── 3-Column Kanban View (matches dashboard order all.png) ── */
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+          {kanbanColumns.map((col) => {
+            const colOrders = orders.filter((o) => o.order_status === col.key);
+            const colMeta = getOrderStatusMeta(col.key);
 
-          <div className="flex items-center gap-3 sm:gap-4">
-            <span className="hidden sm:inline-block text-xs text-ink-muted font-medium">
-              {formatIndonesianDateTime(currentTime)}
-            </span>
-
-            {/* Live Badge */}
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E3F7EC] text-[#007A4C] text-xs font-bold">
-              <span className="w-2 h-2 rounded-full bg-[#007A4C] animate-pulse" />
-              Live
-            </span>
-
-            {/* Mobile Logout Button */}
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="md:hidden p-2 rounded-lg text-ink-muted hover:text-danger transition-colors"
-              aria-label="Keluar"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
-        </header>
-
-        <main className="flex-1 p-4 sm:p-6 space-y-5 max-w-[1400px] w-full mx-auto">
-          {/* Filter Bar Card */}
-          <div className="bg-surface rounded-2xl border border-border p-2 flex flex-wrap items-center justify-between gap-2 shadow-subtle">
-            <div className="flex items-center gap-1.5 flex-wrap" role="tablist">
-              {filterTabs.map(({ key, label, count }) => {
-                const isActive = activeFilter === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => setActiveFilter(key)}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs transition-smooth ${
-                      isActive
-                        ? 'bg-brand text-ink font-extrabold shadow-subtle'
-                        : 'bg-[#F4F3EF] text-ink font-semibold hover:bg-border/50'
-                    }`}
-                  >
-                    <span>{label}</span>
-                    <span
-                      className={`w-5 h-5 rounded-full text-[11px] font-extrabold flex items-center justify-center ${
-                        isActive
-                          ? 'bg-ink/15 text-ink'
-                          : 'bg-ink/10 text-ink-muted'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => loadOrders()}
-              disabled={isRefreshing}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-ink-muted hover:text-ink hover:bg-surface-muted transition-smooth ml-auto"
-              aria-label="Refresh Status API"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-ink' : ''}`} />
-              <span>Status API</span>
-            </button>
-          </div>
-
-          {/* Error Banner */}
-          {error && (
-            <div
-              className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-danger-surface border border-danger/20 text-xs sm:text-sm text-danger font-semibold"
-              role="alert"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-              <button
-                type="button"
-                onClick={() => setError(null)}
-                className="ml-auto text-xs underline"
+            return (
+              <section
+                key={col.key}
+                aria-label={`Kolom ${col.title}`}
+                className="bg-[#F3F2EE] rounded-2xl p-3.5 space-y-3.5 border border-border/60"
               >
-                Tutup
-              </button>
-            </div>
-          )}
+                {/* Column Header */}
+                <div className="flex items-center justify-between px-1">
+                  <span
+                    className={`px-3 py-1 rounded-full text-xs font-extrabold ${colMeta.columnPillClass}`}
+                  >
+                    {col.title}
+                  </span>
+                  <span className="w-6 h-6 rounded-full bg-surface border border-border text-xs font-extrabold text-ink flex items-center justify-center shadow-subtle">
+                    {colOrders.length}
+                  </span>
+                </div>
 
-          {/* Main Order Board */}
-          {isLoading ? (
-            <div className="flex items-center justify-center py-24 gap-3 text-ink-muted">
-              <Loader className="w-6 h-6 animate-spin" />
-              <span className="text-sm font-medium">Memuat pesanan aktif...</span>
-            </div>
-          ) : orders.length === 0 ? (
-            <div className="bg-surface rounded-2xl border border-border p-12 text-center space-y-3">
-              <div className="w-14 h-14 rounded-2xl bg-brand-subtle flex items-center justify-center text-2xl mx-auto">
-                🍽️
-              </div>
-              <h2 className="text-base font-extrabold text-ink">
-                Belum Ada Pesanan Aktif
-              </h2>
-              <p className="text-xs text-ink-muted max-w-sm mx-auto">
-                Pesanan yang sudah dibayar akan otomatis tampil di sini secara real-time.
+                {/* Column Cards */}
+                {colOrders.length === 0 ? (
+                  <div className="bg-surface/60 rounded-2xl border border-dashed border-border p-8 text-center">
+                    <p className="text-xs text-ink-muted font-medium">
+                      Tidak ada pesanan di tahap {col.title.toLowerCase()}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3.5">
+                    {colOrders.map((order) => renderOrderCard(order))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        /* ── Filtered Grid View (matches order filtered.png) ──────── */
+        <div className="bg-[#F3F2EE] rounded-2xl p-4 border border-border/60">
+          {filteredOrders.length === 0 ? (
+            <div className="bg-surface rounded-2xl p-12 text-center">
+              <p className="text-sm font-bold text-ink">
+                Tidak ada pesanan dengan status &ldquo;
+                {ORDER_STATUS_CONFIG[activeFilter]?.label}&rdquo;.
               </p>
             </div>
-          ) : activeFilter === 'ALL' ? (
-            /* ── 3-Column Kanban View (matches dashboard order all.png) ── */
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-              {kanbanColumns.map((col) => {
-                const colOrders = orders.filter((o) => o.order_status === col.key);
-                const colMeta = getOrderStatusMeta(col.key);
-
-                return (
-                  <section
-                    key={col.key}
-                    aria-label={`Kolom ${col.title}`}
-                    className="bg-[#F3F2EE] rounded-2xl p-3.5 space-y-3.5 border border-border/60"
-                  >
-                    {/* Column Header */}
-                    <div className="flex items-center justify-between px-1">
-                      <span
-                        className={`px-3 py-1 rounded-full text-xs font-extrabold ${colMeta.columnPillClass}`}
-                      >
-                        {col.title}
-                      </span>
-                      <span className="w-6 h-6 rounded-full bg-surface border border-border text-xs font-extrabold text-ink flex items-center justify-center shadow-subtle">
-                        {colOrders.length}
-                      </span>
-                    </div>
-
-                    {/* Column Cards */}
-                    {colOrders.length === 0 ? (
-                      <div className="bg-surface/60 rounded-2xl border border-dashed border-border p-8 text-center">
-                        <p className="text-xs text-ink-muted font-medium">
-                          Tidak ada pesanan di tahap {col.title.toLowerCase()}
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="space-y-3.5">
-                        {colOrders.map((order) => renderOrderCard(order))}
-                      </div>
-                    )}
-                  </section>
-                );
-              })}
-            </div>
           ) : (
-            /* ── Filtered Grid View (matches order filtered.png) ──────── */
-            <div className="bg-[#F3F2EE] rounded-2xl p-4 border border-border/60">
-              {filteredOrders.length === 0 ? (
-                <div className="bg-surface rounded-2xl p-12 text-center">
-                  <p className="text-sm font-bold text-ink">
-                    Tidak ada pesanan dengan status &ldquo;
-                    {ORDER_STATUS_CONFIG[activeFilter]?.label}&rdquo;.
-                  </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {filteredOrders.map((order) => renderOrderCard(order))}
-                </div>
-              )}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {filteredOrders.map((order) => renderOrderCard(order))}
             </div>
           )}
-        </main>
-      </div>
+        </div>
+      )}
+    </main>
 
       {/* ── Order Detail Modal (GET /api/v1/staff/orders/:id) ─────────── */}
       {selectedOrder && (
@@ -859,6 +686,6 @@ export const StaffDashboardPage: React.FC = () => {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };

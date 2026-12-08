@@ -2,16 +2,37 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 
-const { mockFindMany, mockCount } = vi.hoisted(() => ({
-  mockFindMany: vi.fn(),
-  mockCount: vi.fn(),
-}));
+// Each role gets its own user id so the mocked DB lookup in `authenticate`
+// (which loads the user by id on every request) returns the matching active user.
+const { mockFindMany, mockCount, mockUserFindUnique, ROLE_USER_IDS } = vi.hoisted(() => {
+  const ROLE_USER_IDS: Record<string, number> = { STAFF: 1, ADMIN: 2, OWNER: 3 };
+  const mockUserFindUnique = vi.fn(async ({ where }: { where: { id: number } }) => {
+    const role = Object.keys(ROLE_USER_IDS).find((key) => ROLE_USER_IDS[key] === where.id);
+    if (!role) return null;
+    return {
+      id: where.id,
+      email: `${role.toLowerCase()}@mavera.local`,
+      name: `Test ${role}`,
+      role,
+      isActive: true,
+    };
+  });
+  return {
+    mockFindMany: vi.fn(),
+    mockCount: vi.fn(),
+    mockUserFindUnique,
+    ROLE_USER_IDS,
+  };
+});
 
 vi.mock('../src/config/prisma', () => ({
   prisma: {
     paymentAttempt: {
       findMany: mockFindMany,
       count: mockCount,
+    },
+    user: {
+      findUnique: mockUserFindUnique,
     },
   },
 }));
@@ -23,7 +44,7 @@ import { getRevenueReport, getPaidTransactions } from '../src/services/report.se
 function signRoleToken(role: string) {
   return jwt.sign(
     {
-      id: 1,
+      id: ROLE_USER_IDS[role],
       email: `${role.toLowerCase()}@mavera.local`,
       name: `Test ${role}`,
       role,

@@ -45,14 +45,16 @@ function mapToPublicMenuDto(menu: Menu): PublicMenuDto {
 
 export class MenuService {
   /**
-   * Fetch public catalog of active, non-deleted menus with optional search & pagination.
+   * Fetch public catalog of non-deleted menus with optional search & pagination.
+   * Unavailable menus are included with `is_available: false` so the customer UI
+   * can show them as "Habis" (SRS US-01). Ordering them is still rejected by
+   * order.service. Soft-deleted menus stay hidden.
    */
   async getPublicMenus(query: GetMenusQuery): Promise<GetPublicMenusResult> {
     const searchTerm = (query.search || query.q || '').trim();
 
     const where: Prisma.MenuWhereInput = {
       isDeleted: false,
-      isAvailable: true,
     };
 
     if (query.category) {
@@ -110,19 +112,18 @@ export class MenuService {
   }
 
   /**
-   * Fetch single active, non-deleted menu item by ID.
+   * Fetch a single non-deleted menu item by ID (unavailable items included).
    */
   async getPublicMenuById(id: number): Promise<PublicMenuDto> {
     const menu = await prisma.menu.findFirst({
       where: {
         id,
         isDeleted: false,
-        isAvailable: true,
       },
     });
 
     if (!menu) {
-      throw new AppError(404, 'NOT_FOUND', 'Menu item not found or unavailable');
+      throw new AppError(404, 'NOT_FOUND', 'Menu item not found');
     }
 
     return mapToPublicMenuDto(menu);

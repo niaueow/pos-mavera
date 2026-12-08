@@ -159,24 +159,36 @@ describe('Milestone 3: Staff Operational API (/api/v1/staff/orders)', () => {
       expect(resPatch.status).toBe(401);
     });
 
-    it('should return 403 FORBIDDEN when user role is not authorized (e.g. CUSTOMER)', async () => {
+    // Changed in feat/menu-management: `authenticate` now loads the user from the DB.
+    // The forged token belongs to user id 9999, which does not exist, so the request is
+    // rejected as 401 ACCOUNT_INACTIVE before role authorization runs (was 403).
+    it('should return 401 ACCOUNT_INACTIVE when the token belongs to a user that does not exist', async () => {
       const resList = await request(app)
         .get('/api/v1/staff/orders')
         .set('Authorization', `Bearer ${unauthorizedRoleToken}`);
-      expect(resList.status).toBe(403);
-      expect(resList.body.error.code).toBe('FORBIDDEN');
+      expect(resList.status).toBe(401);
+      expect(resList.body.error.code).toBe('ACCOUNT_INACTIVE');
 
       const resDetail = await request(app)
         .get(`/api/v1/staff/orders/${paidOrderId}`)
         .set('Authorization', `Bearer ${unauthorizedRoleToken}`);
-      expect(resDetail.status).toBe(403);
+      expect(resDetail.status).toBe(401);
 
       const resPatch = await request(app)
         .patch(`/api/v1/staff/orders/${paidOrderId}/status`)
         .set('Authorization', `Bearer ${unauthorizedRoleToken}`)
         .send({ status: 'PREPARING' });
-      expect(resPatch.status).toBe(403);
-      expect(resPatch.body.error.code).toBe('FORBIDDEN');
+      expect(resPatch.status).toBe(401);
+      expect(resPatch.body.error.code).toBe('ACCOUNT_INACTIVE');
+    });
+
+    it('should return 403 FORBIDDEN when a real STAFF user accesses an ADMIN/OWNER-only endpoint', async () => {
+      const res = await request(app)
+        .get('/api/v1/admin/menus')
+        .set('Authorization', `Bearer ${staffToken}`);
+      expect(res.status).toBe(403);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('FORBIDDEN');
     });
   });
 

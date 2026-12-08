@@ -295,7 +295,7 @@ export default function OwnerReportPage() {
     };
 
     return (
-        <div className="min-h-screen bg-[#FAFAFA] text-[#1E1E1E] p-6 md:p-8 space-y-6">
+        <div className="flex-1 text-[#1E1E1E] p-4 sm:p-6 space-y-6">
             {/* Header Atas */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <h1 className="text-2xl font-semibold tracking-tight text-gray-900">
