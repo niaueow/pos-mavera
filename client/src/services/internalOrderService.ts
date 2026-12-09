@@ -22,6 +22,16 @@ export interface OrderStatusLogItem {
   created_at: string;
 }
 
+export interface OrderPaymentAttemptItem {
+  id: number;
+  gateway_order_id: string;
+  payment_type: string | null;
+  gross_amount: number;
+  status: string;
+  paid_at: string | null;
+  created_at: string;
+}
+
 export interface ActiveOrder {
   id: number;
   order_id?: number;
@@ -35,10 +45,34 @@ export interface ActiveOrder {
   order_status: 'PENDING_PAYMENT' | 'RECEIVED' | 'PREPARING' | 'READY' | 'COMPLETED' | 'CANCELLED' | string;
   payment_status: string;
   notes: string | null;
+  item_count?: number;
   created_at: string;
   updated_at: string;
+  completed_at?: string | null;
   items: ActiveOrderItem[];
+  payment_attempts?: OrderPaymentAttemptItem[];
   status_logs?: OrderStatusLogItem[];
+}
+
+export interface OrderHistorySummary {
+  total_transactions: number;
+  total_amount: number;
+}
+
+export interface OrderHistoryResponseData {
+  orders: ActiveOrder[];
+  summary: OrderHistorySummary;
+}
+
+export interface OrderHistoryFilters {
+  from?: string;
+  to?: string;
+  order_status?: string;
+  payment_status?: string;
+  order_type?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
 }
 
 export interface OrderStatusMeta {
@@ -51,6 +85,14 @@ export interface OrderStatusMeta {
 }
 
 export const ORDER_STATUS_CONFIG: Record<string, OrderStatusMeta> = {
+  PENDING_PAYMENT: {
+    label: 'Menunggu Bayar',
+    badgeClass: 'bg-[#FFF3E0] text-[#B45309] border-[#FDE68A]',
+    columnPillClass: 'bg-[#FFF3E0] text-[#B45309]',
+    nextStatus: null,
+    nextLabel: null,
+    buttonClass: 'bg-surface-muted text-ink-muted',
+  },
   RECEIVED: {
     label: 'Diterima',
     badgeClass: 'bg-[#FFF3C4] text-[#8F6B00] border-[#F5DC7B]',
@@ -77,13 +119,56 @@ export const ORDER_STATUS_CONFIG: Record<string, OrderStatusMeta> = {
   },
   COMPLETED: {
     label: 'Selesai',
-    badgeClass: 'bg-surface-muted text-ink-muted border-border',
+    badgeClass: 'bg-[#F3F2EE] text-[#525252] border-[#E6E3DA]',
     columnPillClass: 'bg-surface-muted text-ink-muted',
     nextStatus: null,
     nextLabel: null,
     buttonClass: 'bg-surface-muted text-ink-muted',
   },
+  CANCELLED: {
+    label: 'Dibatalkan',
+    badgeClass: 'bg-[#FDF0ED] text-[#D9381E] border-[#FAD4CC]',
+    columnPillClass: 'bg-[#FDF0ED] text-[#D9381E]',
+    nextStatus: null,
+    nextLabel: null,
+    buttonClass: 'bg-surface-muted text-ink-muted',
+  },
 };
+
+export interface PaymentStatusMeta {
+  label: string;
+  badgeClass: string;
+}
+
+export const PAYMENT_STATUS_CONFIG: Record<string, PaymentStatusMeta> = {
+  PAID: {
+    label: 'Lunas',
+    badgeClass: 'bg-[#E3F7EC] text-[#007A4C] border-[#B7EBCD]',
+  },
+  PENDING: {
+    label: 'Menunggu',
+    badgeClass: 'bg-[#FFF6D6] text-[#8F6B00] border-[#F5DC7B]',
+  },
+  EXPIRED: {
+    label: 'Kedaluwarsa',
+    badgeClass: 'bg-[#F3F2EE] text-[#646464] border-[#DCD9CE]',
+  },
+  FAILED: {
+    label: 'Gagal',
+    badgeClass: 'bg-[#FDF0ED] text-[#D9381E] border-[#FAD4CC]',
+  },
+  CANCELLED: {
+    label: 'Dibatalkan',
+    badgeClass: 'bg-[#FDF0ED] text-[#D9381E] border-[#FAD4CC]',
+  },
+};
+
+export function getPaymentStatusMeta(status: string): PaymentStatusMeta {
+  return PAYMENT_STATUS_CONFIG[status] || {
+    label: status,
+    badgeClass: 'bg-surface-muted text-ink-muted border-border',
+  };
+}
 
 export function getOrderStatusMeta(status: string): OrderStatusMeta {
   return ORDER_STATUS_CONFIG[status] || ORDER_STATUS_CONFIG.RECEIVED;
@@ -129,7 +214,38 @@ export async function getActiveOrders(
 }
 
 /**
- * GET /api/v1/staff/orders/:id — Fetch detailed order with items and status audit logs
+ * GET /api/v1/staff/orders/history — Fetch paginated order history with WIB date range & filters
+ */
+export async function getOrderHistory(
+  token: string,
+  filters: OrderHistoryFilters = {}
+): Promise<ApiSuccessResponse<OrderHistoryResponseData>> {
+  const params = new URLSearchParams();
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  if (filters.order_status && filters.order_status !== 'ALL') {
+    params.set('order_status', filters.order_status);
+  }
+  if (filters.payment_status && filters.payment_status !== 'ALL') {
+    params.set('payment_status', filters.payment_status);
+  }
+  if (filters.order_type && filters.order_type !== 'ALL') {
+    params.set('order_type', filters.order_type);
+  }
+  if (filters.search && filters.search.trim()) {
+    params.set('search', filters.search.trim());
+  }
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+
+  const qs = params.toString();
+  return apiRequest<OrderHistoryResponseData>(`staff/orders/history${qs ? `?${qs}` : ''}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+/**
+ * GET /api/v1/staff/orders/:id — Fetch detailed order with items, payment attempts, and status audit logs
  */
 export async function getOrderById(
   token: string,

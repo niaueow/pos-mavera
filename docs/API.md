@@ -851,13 +851,70 @@ Optional query parameters:
 
 By default, return paid orders that have not reached `COMPLETED`, subject to the final agreed operational filter.
 
-#### `GET /admin/orders/history`
+#### `GET /staff/orders/history`
 
-Returns completed order history. Optional query parameters: `from`, `to`, `page`, and `limit`.
+Returns paginated order history across all order and payment statuses for `STAFF`, `ADMIN`, and `OWNER`. Date-range filtering operates on `Order.createdAt` using **WIB (`Asia/Jakarta`, UTC+7)** day boundaries (`00:00:00.000+07:00` to `23:59:59.999+07:00`).
 
-#### `GET /admin/orders/:order_id`
+> **Route ordering requirement:** Register `/staff/orders/history` **before** `/staff/orders/:id`.
 
-Returns an authorized internal view of the order, including customer details, item snapshots, payment attempts, and status history.
+Optional query parameters:
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `from` | string (`YYYY-MM-DD` or ISO 8601) | — | Start date bound in WIB (`00:00:00.000+07:00` for date-only) |
+| `to` | string (`YYYY-MM-DD` or ISO 8601) | — | End date bound in WIB (`23:59:59.999+07:00` for date-only) |
+| `order_status` (alias: `status`) | `OrderStatus` | — | Filter by fulfillment status (`PENDING_PAYMENT`, `RECEIVED`, `PREPARING`, `READY`, `COMPLETED`, `CANCELLED`) |
+| `payment_status` | `PaymentStatus` | — | Filter by payment status (`PENDING`, `PAID`, `FAILED`, `EXPIRED`, `CANCELLED`) |
+| `order_type` | `OrderType` | — | Filter by `DINE_IN` or `TAKEAWAY` |
+| `search` | string (max 100) | — | Case-insensitive match against `order_code`, `customer_name`, or `customer_phone` |
+| `page` | integer (>= 1) | `1` | One-based page number |
+| `limit` | integer (1–100) | `20` | Items per page |
+
+Example response (`200 OK`):
+
+```json
+{
+  "success": true,
+  "message": "Riwayat pesanan berhasil diambil",
+  "data": {
+    "orders": [
+      {
+        "id": 501,
+        "order_id": 501,
+        "order_code": "MVR-HIST-0001",
+        "customer_name": "Nisa",
+        "customer_phone": "081234567890",
+        "order_type": "DINE_IN",
+        "table_number": 3,
+        "total": 41000,
+        "total_amount": 41000,
+        "order_status": "COMPLETED",
+        "payment_status": "PAID",
+        "notes": null,
+        "item_count": 3,
+        "created_at": "2026-10-17T07:28:00.000Z",
+        "updated_at": "2026-10-17T07:45:00.000Z",
+        "completed_at": "2026-10-17T07:45:00.000Z",
+        "items": []
+      }
+    ],
+    "summary": {
+      "total_transactions": 134,
+      "total_amount": 3420000
+    }
+  },
+  "meta": {
+    "page": 1,
+    "limit": 20,
+    "total_items": 134,
+    "total_pages": 7
+  }
+}
+```
+
+#### `GET /staff/orders/:id`
+
+Returns an authorized internal view of the order (`STAFF`, `ADMIN`, `OWNER`), including customer details, item snapshots, safe `payment_attempts` summary, and chronological `status_logs`.
 
 #### `PATCH /admin/orders/:order_id/status`
 

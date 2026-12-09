@@ -7,6 +7,7 @@ import {
   updateOrderStatusSchema,
   staffOrderIdParamSchema,
   getStaffOrdersQuerySchema,
+  getOrderHistoryQuerySchema,
 } from '../validators/auth.validator';
 import { internalOrderController } from '../controllers/internalOrder.controller';
 
@@ -28,8 +29,20 @@ router.get(
 );
 
 /**
+ * @route   GET /api/v1/staff/orders/history
+ * @desc    List paginated order history across all statuses (WIB createdAt range, status/payment filters, search)
+ * @access  Protected (STAFF, ADMIN, OWNER)
+ * @note    MUST be registered before /orders/:id so Express does not match 'history' as :id
+ */
+router.get(
+  '/orders/history',
+  validateQuery(getOrderHistoryQuerySchema),
+  (req, res, next) => internalOrderController.getOrderHistory(req, res, next)
+);
+
+/**
  * @route   GET /api/v1/staff/orders/:id
- * @desc    Get full order details including order items and status change audit logs
+ * @desc    Get full order details including order items, payment attempts, and status change audit logs
  * @access  Protected (STAFF, ADMIN, OWNER)
  */
 router.get(

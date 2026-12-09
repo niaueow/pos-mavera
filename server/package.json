@@ -11,6 +11,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",
+    "prisma:seed:history": "tsx prisma/seed-history.ts",
     "test": "vitest run"
   },
   "dependencies": {

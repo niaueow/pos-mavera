@@ -1,7 +1,11 @@
 import { Request, Response, NextFunction } from 'express';
 import { orderStatusService } from '../services/orderStatus.service';
 import { sendSuccess } from '../utils/response';
-import { GetStaffOrdersQuery, UpdateOrderStatusInput } from '../validators/auth.validator';
+import {
+  GetOrderHistoryQuery,
+  GetStaffOrdersQuery,
+  UpdateOrderStatusInput,
+} from '../validators/auth.validator';
 
 export class InternalOrderController {
   async getActiveOrders(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -13,6 +17,35 @@ export class InternalOrderController {
         order_type: query.order_type,
       });
       sendSuccess(res, orders, 'Pesanan aktif berhasil diambil', 200);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getOrderHistory(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const query = req.query as unknown as GetOrderHistoryQuery;
+      const result = await orderStatusService.getOrderHistory({
+        from: query.from,
+        to: query.to,
+        order_status: query.order_status ?? query.status,
+        payment_status: query.payment_status,
+        order_type: query.order_type,
+        search: query.search,
+        page: query.page,
+        limit: query.limit,
+      });
+
+      sendSuccess(
+        res,
+        {
+          orders: result.orders,
+          summary: result.summary,
+        },
+        'Riwayat pesanan berhasil diambil',
+        200,
+        result.meta
+      );
     } catch (error) {
       next(error);
     }

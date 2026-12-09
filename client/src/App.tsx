@@ -9,7 +9,7 @@ import { MenuPage } from './pages/MenuPage';
 import { CartPage } from './pages/CartPage';
 import { StaffLoginPage } from './pages/StaffLoginPage';
 import { StaffDashboardPage } from './pages/StaffDashboardPage';
-import { StaffHistoryPlaceholderPage } from './pages/StaffHistoryPlaceholderPage';
+import { OrderHistoryPage } from './pages/OrderHistoryPage';
 import { AdminMenuPage } from './pages/admin/AdminMenuPage';
 import { TrackingPage } from './pages/TrackingPage';
 import OwnerReportPage from './pages/OwnerReportPage';
@@ -25,9 +25,11 @@ export const App: React.FC = () => {
             {/* Nav items, titles and roles live in config/staffNav.ts */}
             <Route path="/staff/login" element={<StaffLoginPage />} />
             <Route element={<ProtectedRoute />}>
+              {/* Legacy link from the history feature; keeps old bookmarks working. */}
+              <Route path="/admin/history" element={<Navigate to="/staff/history" replace />} />
               <Route element={<StaffLayout />}>
                 <Route path="/staff/orders" element={<StaffDashboardPage />} />
-                <Route path="/staff/history" element={<StaffHistoryPlaceholderPage />} />
+                <Route path="/staff/history" element={<OrderHistoryPage />} />
                 <Route element={<ProtectedRoute roles={['ADMIN', 'OWNER']} />}>
                   <Route path="/admin/menus" element={<AdminMenuPage />} />
                 </Route>
